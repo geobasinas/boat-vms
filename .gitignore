@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+
+# Secrets — keep .env.example tracked
+.env
+.env.*
+!.env.example
+
+# Runtime state
+data/
+
+# Figma exports
+figma-screenshots/
+
+# Logs
+*.log
+logs/
+npm-debug.log*
+bun-debug.log*
+
+# Build / tooling output
+dist/
+build/
+out/
+*.tsbuildinfo
+
+# Test coverage
+coverage/
+*.lcov
+
+# Editor & OS junk
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/

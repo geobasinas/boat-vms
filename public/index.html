@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VMs</title>
+    <!-- Instant zero-flash theme initialization before first paint -->
+    <script>
+      (function () {
+        var saved = null;
+        try {
+          saved = localStorage.getItem("theme");
+        } catch (e) {}
+        var theme =
+          saved === "dark" || saved === "light"
+            ? saved
+            : window.matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light";
+        var root = document.documentElement;
+        root.dataset.theme = theme;
+        root.style.colorScheme = theme;
+        root.style.backgroundColor = theme === "dark" ? "#111111" : "#FCFCFC";
+      })();
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+      :root,
+      html[data-theme="light"] {
+        --canvas: #fcfcfc;
+        --surface: #f3f3f3;
+        --control: #e4e4e4;
+        --muted: #646464;
+        --foreground: #202020;
+
+        /* Modal elevation matches Light Figma frames */
+        --modal-bg: #fcfcfc;
+        --field-bg: #f3f3f3;
+        --backdrop: rgba(17, 17, 17, 0.28);
+      }
+
+      html[data-theme="dark"] {
+        --canvas: #111111;
+        --surface: #222222;
+        --control: #3a3a3a;
+        --muted: #b4b4b4;
+        --foreground: #eeeeee;
+
+        /* Modal elevation matches Dark Figma frames */
+        --modal-bg: #222222;
+        --field-bg: #111111;
+        --backdrop: rgba(0, 0, 0, 0.58);
+      }
+
+      html {
+        background-color: var(--canvas);
+      }
+
+      html,
+      body {
+        color: var(--foreground);
+        font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+
+      body {
+        background-color: transparent;
+      }
+
+      select {
+        appearance: none;
+        -webkit-appearance: none;
+      }
+    </style>
+  </head>
+  <body class="min-h-screen selection:bg-[var(--control)]">
+    <div id="bg-shader" class="pointer-events-none fixed inset-0 z-0" aria-hidden="true"></div>
+    <main class="relative z-10 mx-auto w-full max-w-[780px] px-4 pt-5 pb-12 sm:px-6 sm:pt-10">
+      <!-- Top bar: intentionally empty on the left, theme toggle + New VM on the right -->
+      <div class="flex items-center justify-end gap-2">
+        <button
+          id="theme-toggle-btn"
+          type="button"
+          aria-label="Toggle theme"
+          title="Toggle theme"
+          class="flex h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[10px] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--foreground)]"
+        ></button>
+        <button
+          id="open-new-vm-btn"
+          type="button"
+          class="cursor-pointer rounded-[10px] bg-[var(--foreground)] px-3.5 py-2 text-[13px] font-medium leading-none text-[var(--canvas)] hover:opacity-90 active:opacity-80"
+        >
+          New VM
+        </button>
+      </div>
+
+      <!-- Subtle inline error/config notice only when needed -->
+      <div
+        id="notice-banner"
+        class="mt-3 hidden rounded-[10px] bg-[var(--surface)] px-4 py-2.5 text-[13px] text-[var(--muted)]"
+      ></div>
+
+      <!-- Sandbox list -->
+      <section id="vm-list" class="mt-3 space-y-2" aria-label="Virtual machines"></section>
+    </main>
+
+    <!-- New VM Modal (Desktop) / Bottom Sheet (Mobile) -->
+    <div
+      id="new-vm-overlay"
+      class="fixed inset-0 z-50 hidden items-end justify-center bg-[var(--backdrop)] sm:items-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="new-vm-title"
+    >
+      <div
+        id="new-vm-panel"
+        class="w-full rounded-t-[18px] bg-[var(--modal-bg)] p-4 pb-5 sm:max-w-[340px] sm:rounded-[14px] sm:p-5"
+      >
+        <h2 id="new-vm-title" class="text-[15px] font-semibold tracking-[-0.01em] text-[var(--foreground)]">
+          New VM
+        </h2>
+
+        <form id="new-vm-form" class="mt-3.5 space-y-3.5">
+          <!-- Size segmented control -->
+          <div>
+            <label class="block text-[12px] font-medium text-[var(--muted)]">Size</label>
+            <div
+              id="size-group"
+              class="mt-1.5 grid grid-cols-4 gap-1 rounded-[9px] bg-[var(--field-bg)] p-1"
+              role="radiogroup"
+              aria-label="VM size"
+            ></div>
+          </div>
+
+          <!-- Environment custom dropdown -->
+          <div>
+            <label id="env-label" class="block text-[12px] font-medium text-[var(--muted)]">
+              Environment
+            </label>
+            <div id="env-dropdown" class="relative mt-1.5">
+              <button
+                id="env-trigger"
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded="false"
+                aria-labelledby="env-label env-trigger-label"
+                class="flex w-full cursor-pointer items-center justify-between rounded-[9px] bg-[var(--field-bg)] px-3 py-2 text-left text-[13px] text-[var(--foreground)] outline-none"
+              >
+                <span id="env-trigger-label" class="truncate text-[var(--muted)]">Select environment</span>
+                <span id="env-chevron" class="ml-2 shrink-0 text-[var(--muted)] transition-transform duration-150"></span>
+              </button>
+              <div
+                id="env-menu"
+                role="listbox"
+                aria-labelledby="env-label"
+                class="absolute right-0 left-0 z-20 mt-1.5 hidden max-h-48 overflow-y-auto rounded-[10px] bg-[var(--field-bg)] p-1 shadow-[0_8px_24px_rgba(0,0,0,0.22)]"
+              ></div>
+            </div>
+          </div>
+
+          <p id="form-error" class="hidden text-[12px] text-[var(--muted)]"></p>
+
+          <button
+            id="create-vm-btn"
+            type="submit"
+            class="w-full cursor-pointer rounded-[9px] bg-[var(--foreground)] py-2 text-[13px] font-medium text-[var(--canvas)] hover:opacity-90 active:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Create
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <script type="module" src="/bg.js"></script>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

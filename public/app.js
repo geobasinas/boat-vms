@@ -1,0 +1,545 @@
+import {
+  iconCheck,
+  iconChevronDown,
+  iconChevronsUp,
+  iconMoon,
+  iconMoonStar,
+  iconRefreshCw,
+  iconSun,
+  iconTrash,
+} from "./icons.js";
+
+const POLL_MS = 4000;
+
+const state = {
+  sandboxes: [],
+  environments: [],
+  sizes: [
+    { type: "small", available: true },
+    { type: "default", available: true },
+    { type: "large", available: true },
+    { type: "xlarge", available: true },
+  ],
+  selectedSize: "default",
+  selectedEnv: "",
+  envMenuOpen: false,
+  configured: true,
+  busyIds: new Set(),
+  refreshingIds: new Set(),
+  confirmDeleteId: null,
+  confirmDeleteTimer: null,
+};
+
+const els = {
+  themeToggleBtn: document.getElementById("theme-toggle-btn"),
+  openNewVmBtn: document.getElementById("open-new-vm-btn"),
+  noticeBanner: document.getElementById("notice-banner"),
+  vmList: document.getElementById("vm-list"),
+  overlay: document.getElementById("new-vm-overlay"),
+  panel: document.getElementById("new-vm-panel"),
+  form: document.getElementById("new-vm-form"),
+  sizeGroup: document.getElementById("size-group"),
+  envDropdown: document.getElementById("env-dropdown"),
+  envTrigger: document.getElementById("env-trigger"),
+  envTriggerLabel: document.getElementById("env-trigger-label"),
+  envChevron: document.getElementById("env-chevron"),
+  envMenu: document.getElementById("env-menu"),
+  formError: document.getElementById("form-error"),
+  createBtn: document.getElementById("create-vm-btn"),
+};
+
+els.envChevron.innerHTML = iconChevronDown(16);
+
+function getTheme() {
+  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+}
+
+function renderThemeIcon() {
+  const dark = getTheme() === "dark";
+  els.themeToggleBtn.innerHTML = dark ? iconSun(16) : iconMoon(16);
+  els.themeToggleBtn.title = dark ? "Switch to light mode" : "Switch to dark mode";
+}
+
+function applyTheme(theme, persist = true) {
+  const root = document.documentElement;
+  root.dataset.theme = theme;
+  root.style.colorScheme = theme;
+  root.style.backgroundColor = theme === "dark" ? "#111111" : "#FCFCFC";
+  if (persist) {
+    try {
+      localStorage.setItem("theme", theme);
+    } catch {}
+  }
+  renderThemeIcon();
+  window.dispatchEvent(new CustomEvent("themechange", { detail: { theme } }));
+}
+
+els.themeToggleBtn.addEventListener("click", () => {
+  applyTheme(getTheme() === "dark" ? "light" : "dark", true);
+});
+
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
+  let saved = null;
+  try {
+    saved = localStorage.getItem("theme");
+  } catch {}
+  if (!saved) {
+    applyTheme(e.matches ? "dark" : "light", false);
+  }
+});
+
+renderThemeIcon();
+
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+function showNotice(message) {
+  if (!message) {
+    els.noticeBanner.classList.add("hidden");
+    els.noticeBanner.textContent = "";
+    return;
+  }
+  els.noticeBanner.textContent = message;
+  els.noticeBanner.classList.remove("hidden");
+}
+
+function escapeHtml(text) {
+  return String(text)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function renderSizeGroup() {
+  els.sizeGroup.innerHTML = state.sizes
+    .map((item) => {
+      const selected = item.type === state.selectedSize;
+      const disabled = !item.available;
+      return `
+        <button
+          type="button"
+          role="radio"
+          aria-checked="${selected}"
+          data-size="${item.type}"
+          ${disabled ? `disabled title="${escapeHtml(item.reason || "Plan required")}"` : ""}
+          class="cursor-pointer rounded-[7px] py-1.5 text-[12px] font-medium transition-colors ${
+            selected
+              ? "bg-[var(--control)] text-[var(--foreground)]"
+              : "text-[var(--muted)] hover:text-[var(--foreground)]"
+          } ${disabled ? "cursor-not-allowed opacity-40" : ""}"
+        >
+          ${item.type}
+        </button>
+      `;
+    })
+    .join("");
+}
+
+function setEnvMenuOpen(open) {
+  state.envMenuOpen = open;
+  els.envTrigger.setAttribute("aria-expanded", String(open));
+  els.envMenu.classList.toggle("hidden", !open);
+  els.envChevron.style.transform = open ? "rotate(180deg)" : "";
+}
+
+function renderEnvironments() {
+  if (!state.selectedEnv || !state.environments.some((e) => e.name === state.selectedEnv)) {
+    const def = state.environments.find((e) => e.isDefault);
+    state.selectedEnv = def ? def.name : state.environments[0]?.name || "";
+  }
+
+  if (state.selectedEnv) {
+    els.envTriggerLabel.textContent = state.selectedEnv;
+    els.envTriggerLabel.classList.remove("text-[var(--muted)]");
+    els.envTriggerLabel.classList.add("text-[var(--foreground)]");
+  } else {
+    els.envTriggerLabel.textContent = "Select environment";
+    els.envTriggerLabel.classList.add("text-[var(--muted)]");
+    els.envTriggerLabel.classList.remove("text-[var(--foreground)]");
+  }
+
+  if (state.environments.length === 0) {
+    els.envMenu.innerHTML = `
+      <div class="px-2.5 py-1.5 text-[12px] text-[var(--muted)]">No environments found</div>
+    `;
+    return;
+  }
+
+  els.envMenu.innerHTML = state.environments
+    .map((env) => {
+      const selected = env.name === state.selectedEnv;
+      return `
+        <button
+          type="button"
+          role="option"
+          aria-selected="${selected}"
+          data-env="${escapeHtml(env.name)}"
+          class="flex w-full cursor-pointer items-center justify-between rounded-[7px] px-2.5 py-1.5 text-left text-[13px] ${
+            selected
+              ? "bg-[var(--control)] font-medium text-[var(--foreground)]"
+              : "text-[var(--foreground)] hover:bg-[var(--surface)]"
+          }"
+        >
+          <span class="truncate">${escapeHtml(env.name)}</span>
+          ${selected ? `<span class="ml-2 shrink-0 text-[var(--muted)]">${iconCheck(14)}</span>` : ""}
+        </button>
+      `;
+    })
+    .join("");
+}
+
+function renderSandboxes() {
+  if (!state.configured) {
+    showNotice("Add BOAT_API_KEY and TS_AUTHKEY to your .env file, then restart Bun.");
+    els.vmList.innerHTML = "";
+    return;
+  }
+
+  if (state.sandboxes.length === 0) {
+    els.vmList.innerHTML = `
+      <div class="rounded-[10px] bg-[var(--surface)] px-4 py-3 text-[13px] text-[var(--muted)]">
+        No VMs yet
+      </div>
+    `;
+    return;
+  }
+
+  els.vmList.innerHTML = state.sandboxes
+    .map((vm) => {
+      const busy = state.busyIds.has(vm.id);
+      const refreshing = state.refreshingIds.has(vm.id);
+      const confirmingDelete = state.confirmDeleteId === vm.id;
+      const statusLabel = vm.setupStatus === "error" ? "Setup failed" : vm.uiState;
+      const statusTitle = vm.setupError ? ` title="${escapeHtml(vm.setupError)}"` : "";
+
+      const iconBtnClass =
+        "flex h-9 w-9 cursor-pointer items-center justify-center rounded-[8px] text-[var(--muted)] transition-colors hover:bg-[var(--control)] hover:text-[var(--foreground)] disabled:cursor-not-allowed disabled:opacity-40";
+
+      let actions = "";
+      if (vm.uiState === "Running") {
+        const openControl = vm.openUrl
+          ? `
+            <a
+              href="${escapeHtml(vm.openUrl)}"
+              data-action="open-link"
+              data-id="${escapeHtml(vm.id)}"
+              class="inline-flex cursor-pointer items-center rounded-[8px] bg-[var(--control)] px-3.5 py-2 text-[13px] font-medium leading-none text-[var(--foreground)] transition-opacity hover:opacity-85 ${
+                busy ? "pointer-events-none opacity-40" : ""
+              }"
+            >
+              Open T3
+            </a>
+          `
+          : `
+            <button
+              type="button"
+              data-action="open"
+              data-id="${escapeHtml(vm.id)}"
+              ${busy ? "disabled" : ""}
+              class="cursor-pointer rounded-[8px] bg-[var(--control)] px-3.5 py-2 text-[13px] font-medium leading-none text-[var(--foreground)] transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Open T3
+            </button>
+          `;
+
+        actions = `
+          ${openControl}
+          <button
+            type="button"
+            data-action="refresh-pair"
+            data-id="${escapeHtml(vm.id)}"
+            aria-label="New pairing link for ${escapeHtml(vm.name)}"
+            title="New pairing link"
+            ${busy || refreshing ? "disabled" : ""}
+            class="${iconBtnClass}"
+          >
+            <span class="${refreshing ? "animate-spin" : ""}">${iconRefreshCw(15)}</span>
+          </button>
+          <button
+            type="button"
+            data-action="sleep"
+            data-id="${escapeHtml(vm.id)}"
+            aria-label="Sleep ${escapeHtml(vm.name)}"
+            title="Sleep"
+            ${busy ? "disabled" : ""}
+            class="${iconBtnClass}"
+          >
+            ${iconMoonStar(18)}
+          </button>
+        `;
+      } else if (vm.uiState === "Sleeping") {
+        actions = `
+          <button
+            type="button"
+            data-action="wake"
+            data-id="${escapeHtml(vm.id)}"
+            aria-label="Wake ${escapeHtml(vm.name)}"
+            title="Wake"
+            ${busy ? "disabled" : ""}
+            class="${iconBtnClass}"
+          >
+            ${iconChevronsUp(18)}
+          </button>
+        `;
+      }
+
+      const deleteBtn = confirmingDelete
+        ? `
+          <button
+            type="button"
+            data-action="delete-confirm"
+            data-id="${escapeHtml(vm.id)}"
+            ${busy ? "disabled" : ""}
+            class="cursor-pointer rounded-[8px] bg-[var(--control)] px-2.5 py-2 text-[12px] font-medium leading-none text-[var(--foreground)]"
+          >
+            Delete?
+          </button>
+        `
+        : `
+          <button
+            type="button"
+            data-action="delete"
+            data-id="${escapeHtml(vm.id)}"
+            aria-label="Delete ${escapeHtml(vm.name)}"
+            title="Delete"
+            ${busy ? "disabled" : ""}
+            class="${iconBtnClass}"
+          >
+            ${iconTrash(18)}
+          </button>
+        `;
+
+      return `
+        <article class="flex min-h-[56px] items-center justify-between gap-3 rounded-[10px] bg-[var(--surface)] px-4 py-2.5">
+          <div class="min-w-0 flex-1">
+            <div class="truncate text-[14px] font-medium leading-snug text-[var(--foreground)]">
+              ${escapeHtml(vm.name)}
+            </div>
+            <div class="mt-0.5 text-[12px] leading-snug text-[var(--muted)]"${statusTitle}>
+              ${escapeHtml(statusLabel)}
+            </div>
+          </div>
+          <div class="flex shrink-0 items-center gap-1.5">
+            ${actions}
+            ${deleteBtn}
+          </div>
+        </article>
+      `;
+    })
+    .join("");
+}
+
+function openModal() {
+  els.formError.classList.add("hidden");
+  els.overlay.classList.remove("hidden");
+  els.overlay.classList.add("flex");
+  void loadMeta();
+}
+
+function closeModal() {
+  setEnvMenuOpen(false);
+  els.overlay.classList.add("hidden");
+  els.overlay.classList.remove("flex");
+}
+
+async function loadMeta() {
+  try {
+    const data = await api("/api/meta");
+    state.configured = data.configured;
+    if (Array.isArray(data.environments)) {
+      state.environments = data.environments;
+      renderEnvironments();
+    }
+    if (Array.isArray(data.sizes) && data.sizes.length > 0) {
+      state.sizes = data.sizes;
+      if (!state.sizes.some((s) => s.type === state.selectedSize && s.available)) {
+        const fallback = state.sizes.find((s) => s.available);
+        if (fallback) state.selectedSize = fallback.type;
+      }
+      renderSizeGroup();
+    }
+  } catch (err) {
+    els.formError.textContent = err.message;
+    els.formError.classList.remove("hidden");
+  }
+}
+
+async function loadSandboxes() {
+  try {
+    const data = await api("/api/sandboxes");
+    state.configured = data.configured;
+    state.sandboxes = data.sandboxes ?? [];
+    if (state.configured) showNotice("");
+    renderSandboxes();
+  } catch (err) {
+    showNotice(err.message);
+  }
+}
+
+function setConfirmDelete(id) {
+  if (state.confirmDeleteTimer) clearTimeout(state.confirmDeleteTimer);
+  state.confirmDeleteId = id;
+  renderSandboxes();
+  if (id) {
+    state.confirmDeleteTimer = setTimeout(() => {
+      state.confirmDeleteId = null;
+      renderSandboxes();
+    }, 3000);
+  }
+}
+
+// Event wiring
+els.openNewVmBtn.addEventListener("click", openModal);
+
+els.overlay.addEventListener("click", (e) => {
+  if (e.target === els.overlay) closeModal();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if (state.envMenuOpen) {
+      setEnvMenuOpen(false);
+    } else if (!els.overlay.classList.contains("hidden")) {
+      closeModal();
+    }
+  }
+});
+
+document.addEventListener("click", (e) => {
+  if (state.envMenuOpen && !els.envDropdown.contains(e.target)) {
+    setEnvMenuOpen(false);
+  }
+});
+
+els.envTrigger.addEventListener("click", () => {
+  setEnvMenuOpen(!state.envMenuOpen);
+});
+
+els.envMenu.addEventListener("click", (e) => {
+  const opt = e.target.closest("button[data-env]");
+  if (!opt) return;
+  state.selectedEnv = opt.dataset.env;
+  renderEnvironments();
+  setEnvMenuOpen(false);
+});
+
+els.sizeGroup.addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-size]");
+  if (!btn || btn.disabled) return;
+  state.selectedSize = btn.dataset.size;
+  renderSizeGroup();
+});
+
+els.form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  els.formError.classList.add("hidden");
+  els.createBtn.disabled = true;
+  els.createBtn.textContent = "Creating…";
+
+  try {
+    const { sandbox } = await api("/api/sandboxes", {
+      method: "POST",
+      body: JSON.stringify({
+        type: state.selectedSize,
+        environment: state.selectedEnv || undefined,
+      }),
+    });
+    state.sandboxes = [sandbox, ...state.sandboxes.filter((s) => s.id !== sandbox.id)];
+    renderSandboxes();
+    closeModal();
+  } catch (err) {
+    els.formError.textContent = err.message;
+    els.formError.classList.remove("hidden");
+  } finally {
+    els.createBtn.disabled = false;
+    els.createBtn.textContent = "Create";
+  }
+});
+
+els.vmList.addEventListener("click", async (e) => {
+  const link = e.target.closest('a[data-action="open-link"]');
+  if (link) {
+    // Let the browser open the t3code:// deep link directly in desktop/mobile T3 Code
+    return;
+  }
+
+  const btn = e.target.closest("button[data-action]");
+  if (!btn) return;
+  const action = btn.dataset.action;
+  const id = btn.dataset.id;
+  if (!id) return;
+
+  if (action === "delete") {
+    setConfirmDelete(id);
+    return;
+  }
+
+  if (action === "refresh-pair") {
+    state.refreshingIds.add(id);
+    renderSandboxes();
+    try {
+      const refreshed = await api(`/api/sandboxes/${encodeURIComponent(id)}/pair`, { method: "POST" });
+      if (!refreshed.t3PairUrl && !refreshed.tailscaleUrl) {
+        showNotice("Could not generate a new pairing link yet.");
+      } else {
+        showNotice("");
+        await loadSandboxes();
+      }
+    } catch (err) {
+      showNotice(err.message);
+    } finally {
+      state.refreshingIds.delete(id);
+      renderSandboxes();
+    }
+    return;
+  }
+
+  state.busyIds.add(id);
+  renderSandboxes();
+
+  try {
+    if (action === "open") {
+      const { url } = await api(`/api/sandboxes/${encodeURIComponent(id)}/open`, { method: "POST" });
+      if (url) {
+        window.location.href = url;
+        await loadSandboxes();
+      } else {
+        showNotice("Pairing deep link is not ready yet. Click refresh to generate one.");
+      }
+    } else if (action === "sleep") {
+      await api(`/api/sandboxes/${encodeURIComponent(id)}/sleep`, { method: "POST" });
+      await loadSandboxes();
+    } else if (action === "wake") {
+      await api(`/api/sandboxes/${encodeURIComponent(id)}/wake`, { method: "POST" });
+      await loadSandboxes();
+    } else if (action === "delete-confirm") {
+      setConfirmDelete(null);
+      await api(`/api/sandboxes/${encodeURIComponent(id)}`, { method: "DELETE" });
+      state.sandboxes = state.sandboxes.filter((s) => s.id !== id);
+      renderSandboxes();
+    }
+  } catch (err) {
+    showNotice(err.message);
+  } finally {
+    state.busyIds.delete(id);
+    renderSandboxes();
+  }
+});
+
+// Initial load + gentle polling
+renderSizeGroup();
+void loadSandboxes();
+void loadMeta();
+setInterval(() => {
+  if (!document.hidden) void loadSandboxes();
+}, POLL_MS);

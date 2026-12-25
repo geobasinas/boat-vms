@@ -1,0 +1,19 @@
+{
+  "name": "genname",
+  "description": "Generate memorable random names for apps, projects, and servers, with options for alliteration, numbers, and output format.",
+  "types": "src/generator.d.ts",
+  "main": "src/generator.js",
+  "scripts": {
+    "test": "node --test \"spec/**/*.spec.js\""
+  },
+  "dependencies": {
+    "commander": "^15.1.0",
+    "lodash": "^4.18.1"
+  },
+  "bin": {
+    "genname": "src/generator-bin.js"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}
