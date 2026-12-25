@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
+    "restart": "sudo systemctl restart boat-vms.service",
     "typecheck": "bun x tsc --noEmit"
   },
   "dependencies": {

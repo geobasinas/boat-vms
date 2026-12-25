@@ -32,6 +32,7 @@ function toViewModel(sb: Sandbox, store: StateStore): VmViewModel {
   const rawState = String(sb.state ?? "unknown");
   const uiState = mapUiState(rawState, meta?.setupStatus);
   const tailscaleUrl = meta?.tailscaleUrl ?? null;
+  const terminalUrl = meta?.terminalUrl ?? null;
   const t3PairUrl = meta?.t3PairUrl ?? null;
 
   return {
@@ -41,6 +42,7 @@ function toViewModel(sb: Sandbox, store: StateStore): VmViewModel {
     uiState,
     size: String((sb as { type?: string }).type ?? "default"),
     tailscaleUrl,
+    terminalUrl,
     t3PairUrl,
     openUrl: t3PairUrl,
     setupStatus: meta?.setupStatus ?? "idle",
@@ -161,6 +163,15 @@ export function createApiHandler(deps: {
           }
           const refreshed = await provisioner.refreshPairingUrl(sandboxId);
           return json({ url: refreshed.t3PairUrl });
+        }
+
+        if (req.method === "POST" && action === "terminal") {
+          const existing = store.get(sandboxId);
+          if (existing?.terminalUrl) {
+            return json({ url: existing.terminalUrl });
+          }
+          const url = await provisioner.setupTerminal(sandboxId);
+          return json({ url });
         }
 
         if (req.method === "DELETE" && !action) {

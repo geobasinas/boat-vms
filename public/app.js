@@ -2,11 +2,14 @@ import {
   iconCheck,
   iconChevronDown,
   iconChevronsUp,
+  iconExternalLink,
   iconMoon,
   iconMoonStar,
   iconRefreshCw,
   iconSun,
+  iconTerminal,
   iconTrash,
+  iconX,
 } from "./icons.js";
 
 const POLL_MS = 4000;
@@ -46,9 +49,50 @@ const els = {
   envMenu: document.getElementById("env-menu"),
   formError: document.getElementById("form-error"),
   createBtn: document.getElementById("create-vm-btn"),
+  termOverlay: document.getElementById("terminal-overlay"),
+  termIcon: document.getElementById("terminal-modal-icon"),
+  termTitle: document.getElementById("terminal-modal-title"),
+  termExt: document.getElementById("terminal-modal-ext"),
+  termClose: document.getElementById("terminal-modal-close"),
+  termIframe: document.getElementById("terminal-iframe"),
 };
 
 els.envChevron.innerHTML = iconChevronDown(16);
+els.termIcon.innerHTML = iconTerminal(16);
+els.termExt.innerHTML = iconExternalLink(15);
+els.termClose.innerHTML = iconX(16);
+
+function isMobileDevice() {
+  return (
+    window.matchMedia("(pointer: coarse)").matches ||
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+  );
+}
+
+function sshDeepLink(vm) {
+  if (!vm.tailscaleUrl) return null;
+  try {
+    const host = new URL(vm.tailscaleUrl).hostname;
+    return host ? `ssh://user@${host}` : null;
+  } catch {
+    return null;
+  }
+}
+
+function openTerminalModal(name, url) {
+  els.termTitle.textContent = name;
+  els.termExt.href = url;
+  els.termIframe.src = url;
+  els.termOverlay.classList.remove("hidden");
+  els.termOverlay.classList.add("flex");
+}
+
+function closeTerminalModal() {
+  if (els.termOverlay.classList.contains("hidden")) return;
+  els.termOverlay.classList.add("hidden");
+  els.termOverlay.classList.remove("flex");
+  els.termIframe.src = "about:blank";
+}
 
 function getTheme() {
   return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
@@ -252,8 +296,35 @@ function renderSandboxes() {
             </button>
           `;
 
+        const mobileSsh = isMobileDevice() ? sshDeepLink(vm) : null;
+        const terminalControl = mobileSsh
+          ? `
+            <a
+              href="${escapeHtml(mobileSsh)}"
+              aria-label="Open SSH in Termius for ${escapeHtml(vm.name)}"
+              title="Open in Termius (SSH)"
+              class="${iconBtnClass} ${busy ? "pointer-events-none opacity-40" : ""}"
+            >
+              ${iconTerminal(17)}
+            </a>
+          `
+          : `
+            <button
+              type="button"
+              data-action="terminal"
+              data-id="${escapeHtml(vm.id)}"
+              aria-label="Open terminal for ${escapeHtml(vm.name)}"
+              title="Open terminal"
+              ${busy ? "disabled" : ""}
+              class="${iconBtnClass}"
+            >
+              ${iconTerminal(17)}
+            </button>
+          `;
+
         actions = `
           ${openControl}
+          ${terminalControl}
           <button
             type="button"
             data-action="refresh-pair"
@@ -405,9 +476,17 @@ els.overlay.addEventListener("click", (e) => {
   if (e.target === els.overlay) closeModal();
 });
 
+els.termOverlay.addEventListener("click", (e) => {
+  if (e.target === els.termOverlay) closeTerminalModal();
+});
+
+els.termClose.addEventListener("click", closeTerminalModal);
+
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
-    if (state.envMenuOpen) {
+    if (!els.termOverlay.classList.contains("hidden")) {
+      closeTerminalModal();
+    } else if (state.envMenuOpen) {
       setEnvMenuOpen(false);
     } else if (!els.overlay.classList.contains("hidden")) {
       closeModal();
@@ -515,6 +594,20 @@ els.vmList.addEventListener("click", async (e) => {
         await loadSandboxes();
       } else {
         showNotice("Pairing deep link is not ready yet. Click refresh to generate one.");
+      }
+    } else if (action === "terminal") {
+      const vm = state.sandboxes.find((s) => s.id === id);
+      const name = vm?.name || id;
+      if (vm?.terminalUrl) {
+        openTerminalModal(name, vm.terminalUrl);
+      } else {
+        const { url } = await api(`/api/sandboxes/${encodeURIComponent(id)}/terminal`, { method: "POST" });
+        if (url) {
+          openTerminalModal(name, url);
+          await loadSandboxes();
+        } else {
+          showNotice("Terminal URL is not ready yet. Make sure Tailscale is connected on this VM.");
+        }
       }
     } else if (action === "sleep") {
       await api(`/api/sandboxes/${encodeURIComponent(id)}/sleep`, { method: "POST" });

@@ -189,7 +189,78 @@ printf 'T3_PAIR_URL=%s\n' "$PAIR_URL"
       }
     },
   },
+  {
+    name: "Setting up web terminal",
+    run: async ({ sandboxId, boat, store }) => {
+      await installTtydTerminal(sandboxId, boat, store);
+    },
+  },
 ];
+
+async function installTtydTerminal(
+  sandboxId: string,
+  boat: BoatService,
+  store: StateStore,
+): Promise<string | null> {
+  const script = `
+set -euo pipefail
+
+if [ ! -x /usr/local/bin/ttyd ]; then
+  ARCH=$(uname -m)
+  case "$ARCH" in
+    x86_64|aarch64) ;;
+    *) echo "Unsupported arch: $ARCH" >&2; exit 1 ;;
+  esac
+  sudo curl -fsSL "https://github.com/tsl0922/ttyd/releases/latest/download/ttyd.\${ARCH}" -o /usr/local/bin/ttyd
+  sudo chmod +x /usr/local/bin/ttyd
+fi
+
+sudo tee /etc/systemd/system/ttyd.service >/dev/null <<'UNIT'
+[Unit]
+Description=ttyd Web Terminal (Tailscale Serve)
+After=network-online.target tailscaled.service
+Wants=network-online.target tailscaled.service
+
+[Service]
+User=user
+WorkingDirectory=/home/user
+Environment=TERM=xterm-256color
+Environment=PATH=/home/user/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/local/bin/ttyd -W -i 127.0.0.1 -p 7681 -t fontSize=14 -t cursorStyle=bar -t cursorBlink=true bash -lc 'if command -v tmux >/dev/null 2>&1; then exec tmux new -A -s main; else exec bash -l; fi'
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now ttyd.service
+sudo tailscale serve --bg --https=7681 http://127.0.0.1:7681
+
+TS_DNS=$(tailscale status --json 2>/dev/null | jq -r '.Self.DNSName // empty' | sed 's/\\.$//')
+if [ -n "$TS_DNS" ]; then
+  printf 'TERMINAL_URL=https://%s:7681\n' "$TS_DNS"
+fi
+`.trim();
+
+  const res = await boat.runCommand(sandboxId, `bash -lc ${shellSingleQuote(script)}`, 180);
+  if (res.exitCode !== 0) {
+    const snippet = (res.stderr || res.stdout || "Web terminal setup failed").slice(-400);
+    throw new Error(snippet);
+  }
+
+  const termLine = (res.stdout ?? "")
+    .split(/\r?\n/)
+    .find((line) => line.startsWith("TERMINAL_URL="));
+  const terminalUrl = termLine ? termLine.slice("TERMINAL_URL=".length).trim() : "";
+
+  if (terminalUrl) {
+    store.upsert(sandboxId, { terminalUrl });
+    return terminalUrl;
+  }
+  return store.get(sandboxId)?.terminalUrl ?? null;
+}
 
 export class Provisioner {
   private readonly inFlight = new Set<string>();
@@ -286,6 +357,10 @@ printf 'T3_PAIR_URL=%s\n' "$PAIR_URL"
     });
 
     return { tailscaleUrl, t3PairUrl };
+  }
+
+  async setupTerminal(sandboxId: string): Promise<string | null> {
+    return installTtydTerminal(sandboxId, this.boat, this.store);
   }
 
   async deauthTailscale(sandboxId: string): Promise<void> {

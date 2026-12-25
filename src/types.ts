@@ -12,6 +12,7 @@ export interface VmLocalMeta {
   tailscaleDeviceId?: string;
   tailscaleHostname?: string;
   tailscaleUrl?: string;
+  terminalUrl?: string;
   t3PairUrl?: string;
   paired?: boolean;
   updatedAt: string;
@@ -24,6 +25,7 @@ export interface VmViewModel {
   uiState: UiVmState;
   size: string;
   tailscaleUrl: string | null;
+  terminalUrl: string | null;
   t3PairUrl: string | null;
   openUrl: string | null;
   setupStatus: SetupStatus;
