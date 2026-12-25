@@ -20,6 +20,13 @@ const STATIC_FILES: Record<string, { file: string; contentType: string }> = {
   "/index.html": { file: "index.html", contentType: "text/html; charset=utf-8" },
   "/icons.js": { file: "icons.js", contentType: "application/javascript; charset=utf-8" },
   "/bg.js": { file: "bg.js", contentType: "application/javascript; charset=utf-8" },
+  "/api.js": { file: "api.js", contentType: "application/javascript; charset=utf-8" },
+  "/theme.js": { file: "theme.js", contentType: "application/javascript; charset=utf-8" },
+  "/usage.js": { file: "usage.js", contentType: "application/javascript; charset=utf-8" },
+  "/newVmModal.js": { file: "newVmModal.js", contentType: "application/javascript; charset=utf-8" },
+  "/envDropdown.js": { file: "envDropdown.js", contentType: "application/javascript; charset=utf-8" },
+  "/vmCard.js": { file: "vmCard.js", contentType: "application/javascript; charset=utf-8" },
+  "/vmList.js": { file: "vmList.js", contentType: "application/javascript; charset=utf-8" },
   "/app.js": { file: "app.js", contentType: "application/javascript; charset=utf-8" },
 };
 

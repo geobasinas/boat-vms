@@ -179,53 +179,6 @@
       </div>
     </div>
 
-    <!-- Desktop Terminal Popup (ttyd iframe) -->
-    <div
-      id="terminal-overlay"
-      class="fixed inset-0 z-50 hidden items-center justify-center bg-[var(--backdrop)] p-4 backdrop-blur-[2px]"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="terminal-modal-title"
-    >
-      <div
-        class="flex h-[80vh] w-full max-w-[960px] flex-col overflow-hidden rounded-[14px] border border-[var(--control)]/70 bg-[var(--modal-bg)] shadow-[0_20px_60px_rgba(0,0,0,0.45)]"
-      >
-        <header class="flex shrink-0 items-center gap-2 border-b border-[var(--control)]/60 px-4 py-2.5">
-          <span id="terminal-modal-icon" class="text-[var(--muted)]"></span>
-          <h2
-            id="terminal-modal-title"
-            class="min-w-0 flex-1 truncate text-[14px] font-semibold tracking-[-0.01em] text-[var(--foreground)]"
-          >
-            Terminal
-          </h2>
-          <a
-            id="terminal-modal-ext"
-            href="#"
-            target="_blank"
-            rel="noopener"
-            title="Open in new tab"
-            aria-label="Open terminal in new tab"
-            class="flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--muted)] transition-colors hover:bg-[var(--control)] hover:text-[var(--foreground)]"
-          ></a>
-          <button
-            id="terminal-modal-close"
-            type="button"
-            title="Close (Esc)"
-            aria-label="Close terminal"
-            class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] text-[var(--muted)] transition-colors hover:bg-[var(--control)] hover:text-[var(--foreground)]"
-          ></button>
-        </header>
-        <div class="relative min-h-0 flex-1 bg-[#111111]">
-          <iframe
-            id="terminal-iframe"
-            title="VM Terminal"
-            allow="clipboard-read; clipboard-write"
-            class="h-full w-full border-0"
-          ></iframe>
-        </div>
-      </div>
-    </div>
-
     <script type="module" src="/bg.js"></script>
     <script type="module" src="/app.js"></script>
   </body>

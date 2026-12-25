@@ -9,8 +9,10 @@ Built with **Bun**, **TypeScript**, **`@boatdev/sdk`**, **Tailscale**, and a zer
 - **One-click VMs** — create sandboxes in `small`, `default`, `large`, or `xlarge`, named automatically (via [packages/genname](packages/genname))
 - **Automatic provisioning** — installs Tailscale, joins your tailnet with SSH enabled, installs T3 Code as a systemd service behind Tailscale Serve, and generates a one-time pairing deep link
 - **Live setup progress** — each VM shows its current provisioning step and any errors
+- **Usage & renewal summary** — top-left bar showing remaining VM hours, dollar usage, and subscription renewal date
+- **Native SSH access** — one-click `ssh://user@<vm>.<tailnet>.ts.net` link (opens Termius on mobile or your OS SSH handler on desktop)
 - **Sleep / wake / delete** — lifecycle controls with Tailscale device cleanup on delete
-- **Pairing links** — refresh the T3 Code pairing URL at any time
+- **Pairing links** — refresh the T3 Code pairing URL at any time (desktop deep link + mobile copy-and-open flow)
 - **Zero build step** — Bun runs TypeScript directly and serves the frontend as static files
 
 ## Quick start
@@ -60,6 +62,7 @@ Progress is stored per VM in `data/state.json` (gitignored) and streamed to the 
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET` | `/api/health` | Service status and configuration flags |
+| `GET` | `/api/usage` | Remaining VM hours, dollar usage, and subscription renewal date |
 | `GET` | `/api/meta` | Environments and available VM sizes |
 | `GET` | `/api/sandboxes` | List VMs with UI state and pairing info |
 | `POST` | `/api/sandboxes` | Create a VM (`{ "type": "default", "environment": "..." }`) |
@@ -73,17 +76,31 @@ Progress is stored per VM in `data/state.json` (gitignored) and streamed to the 
 
 ```
 src/
-  index.ts               Bun HTTP server entrypoint (API + static files)
-  config.ts              Environment configuration
-  types.ts               Shared TypeScript types
-  routes/api.ts          REST API endpoints
-  services/boat.ts       @boatdev/sdk client wrapper
-  services/provisioner.ts  Background Tailscale + T3 Code bootstrapper
-  services/tailscale.ts  Tailscale admin API (device cleanup)
-  store/state.ts         Lightweight JSON store (data/state.json)
+  index.ts                 Bun HTTP server entrypoint (API + static files)
+  config.ts                Environment configuration
+  types.ts                 Shared TypeScript types
+  routes/
+    api.ts                 Top-level API router (/api/health, /api/usage, /api/meta)
+    sandboxes.ts           /api/sandboxes* endpoints
+    viewModel.ts           UI state mapping (mapUiState, toViewModel)
+  services/
+    boat.ts                @boatdev/sdk client + sandbox lifecycle
+    boat/                  Isolated helpers (errors.ts, meta.ts, usage.ts)
+    provisioner.ts         Background Tailscale + T3 Code runner
+    provisioner/           shell.ts, types.ts, and isolated steps/ (waitReady, tailscale, t3Code, t3Pairing)
+    tailscale.ts           Tailscale admin API (device cleanup)
+  store/state.ts           Lightweight JSON store (data/state.json)
 public/
-  index.html, app.js, icons.js, bg.js   Frontend (Tailwind CDN + Lucide)
-packages/genname/        Vendored name generator (used for VM names)
+  index.html               Page shell and modals (Tailwind CDN)
+  app.js                   Frontend entrypoint + polling
+  api.js                   Fetch wrapper, escaping, mobile/SSH/pairing helpers
+  theme.js                 Dark/light theme toggle
+  usage.js                 Top-left usage & renewal bar
+  vmList.js, vmCard.js     VM list state/actions and card rendering
+  newVmModal.js, envDropdown.js  New VM modal and environment picker
+  icons.js, bg.js          Lucide icons and background shader
+deploy/                    Sanitized systemd service template + setup guide
+packages/genname/          Vendored name generator (used for VM names)
 ```
 
 ## Development
