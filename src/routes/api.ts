@@ -74,6 +74,15 @@ export function createApiHandler(deps: {
         });
       }
 
+      // GET /api/usage (remaining hours, dollar usage, renewal date)
+      if (req.method === "GET" && path === "/api/usage") {
+        if (!boat.isConfigured()) {
+          return json({ configured: false, usage: null });
+        }
+        const usage = await boat.getUsage();
+        return json({ configured: true, usage });
+      }
+
       // GET /api/meta (environments + available sizes for the New VM modal)
       if (req.method === "GET" && path === "/api/meta") {
         if (!boat.isConfigured()) {

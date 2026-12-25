@@ -34,6 +34,7 @@ const state = {
 };
 
 const els = {
+  usageSummary: document.getElementById("usage-summary"),
   themeToggleBtn: document.getElementById("theme-toggle-btn"),
   openNewVmBtn: document.getElementById("open-new-vm-btn"),
   noticeBanner: document.getElementById("notice-banner"),
@@ -77,6 +78,19 @@ function sshDeepLink(vm) {
   } catch {
     return null;
   }
+}
+
+function unwrapPairingUrl(pairUrl, fallbackUrl) {
+  if (!pairUrl) return fallbackUrl || null;
+  if (pairUrl.startsWith("https://") || pairUrl.startsWith("http://")) return pairUrl;
+  try {
+    const u = new URL(pairUrl);
+    const inner = u.searchParams.get("pairingUrl");
+    if (inner) {
+      return u.hash && !inner.includes("#") ? `${inner}${u.hash}` : inner;
+    }
+  } catch {}
+  return fallbackUrl || null;
 }
 
 function openTerminalModal(name, url) {
@@ -271,7 +285,20 @@ function renderSandboxes() {
 
       let actions = "";
       if (vm.uiState === "Running") {
-        const openControl = vm.openUrl
+        const mobile = isMobileDevice();
+        const openControl = mobile
+          ? `
+            <button
+              type="button"
+              data-action="open-mobile"
+              data-id="${escapeHtml(vm.id)}"
+              ${busy ? "disabled" : ""}
+              class="cursor-pointer rounded-[8px] bg-[var(--control)] px-3.5 py-2 text-[13px] font-medium leading-none text-[var(--foreground)] transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Open T3
+            </button>
+          `
+          : vm.openUrl
           ? `
             <a
               href="${escapeHtml(vm.openUrl)}"
@@ -296,7 +323,7 @@ function renderSandboxes() {
             </button>
           `;
 
-        const mobileSsh = isMobileDevice() ? sshDeepLink(vm) : null;
+        const mobileSsh = mobile ? sshDeepLink(vm) : null;
         const terminalControl = mobileSsh
           ? `
             <a
@@ -442,6 +469,47 @@ async function loadMeta() {
   } catch (err) {
     els.formError.textContent = err.message;
     els.formError.classList.remove("hidden");
+  }
+}
+
+async function loadUsage() {
+  try {
+    const data = await api("/api/usage");
+    const u = data.usage;
+    if (!data.configured || !u) {
+      els.usageSummary.innerHTML = "";
+      return;
+    }
+
+    const parts = [];
+    if (typeof u.vmHoursRemaining === "number") {
+      const hrs = u.vmHoursRemaining >= 100
+        ? Math.round(u.vmHoursRemaining).toString()
+        : u.vmHoursRemaining.toFixed(1);
+      parts.push(`<span class="font-medium text-[var(--foreground)]">${hrs}h</span> left`);
+    }
+    if (typeof u.usageDollars === "number") {
+      parts.push(`<span class="font-medium text-[var(--foreground)]">$${u.usageDollars.toFixed(2)}</span> used`);
+    }
+    if (u.renewsAt) {
+      const dt = new Date(u.renewsAt);
+      if (Number.isFinite(dt.getTime())) {
+        const dd = String(dt.getDate()).padStart(2, "0");
+        const mm = String(dt.getMonth() + 1).padStart(2, "0");
+        const yyyy = dt.getFullYear();
+        const todayStart = new Date();
+        todayStart.setHours(0, 0, 0, 0);
+        const renewStart = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate());
+        const days = Math.max(0, Math.round((renewStart - todayStart) / 86400000));
+        parts.push(
+          `Renews <span class="font-medium text-[var(--foreground)]">${dd}/${mm}/${yyyy}</span> (${days}d)`,
+        );
+      }
+    }
+
+    els.usageSummary.innerHTML = parts.join('<span class="mx-1.5 opacity-40">·</span>');
+  } catch {
+    // Best-effort; keep UI clean if usage endpoint fails
   }
 }
 
@@ -595,6 +663,27 @@ els.vmList.addEventListener("click", async (e) => {
       } else {
         showNotice("Pairing deep link is not ready yet. Click refresh to generate one.");
       }
+    } else if (action === "open-mobile") {
+      const refreshed = await api(`/api/sandboxes/${encodeURIComponent(id)}/pair`, { method: "POST" });
+      const targetUrl = unwrapPairingUrl(refreshed.t3PairUrl, refreshed.tailscaleUrl);
+      if (targetUrl) {
+        let copied = false;
+        try {
+          if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(targetUrl);
+            copied = true;
+          }
+        } catch {}
+        showNotice(
+          copied
+            ? "Pairing URL copied — paste it in T3 Code."
+            : `Copy pairing URL for T3 Code: ${targetUrl}`,
+        );
+        window.location.href = "t3code://";
+        await loadSandboxes();
+      } else {
+        showNotice("T3 pairing URL is not ready yet.");
+      }
     } else if (action === "terminal") {
       const vm = state.sandboxes.find((s) => s.id === id);
       const name = vm?.name || id;
@@ -632,7 +721,11 @@ els.vmList.addEventListener("click", async (e) => {
 // Initial load + gentle polling
 renderSizeGroup();
 void loadSandboxes();
+void loadUsage();
 void loadMeta();
 setInterval(() => {
   if (!document.hidden) void loadSandboxes();
 }, POLL_MS);
+setInterval(() => {
+  if (!document.hidden) void loadUsage();
+}, 30000);

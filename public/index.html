@@ -77,22 +77,29 @@
   <body class="min-h-screen selection:bg-[var(--control)]">
     <div id="bg-shader" class="pointer-events-none fixed inset-0 z-0" aria-hidden="true"></div>
     <main class="relative z-10 mx-auto w-full max-w-[780px] px-4 pt-5 pb-12 sm:px-6 sm:pt-10">
-      <!-- Top bar: intentionally empty on the left, theme toggle + New VM on the right -->
-      <div class="flex items-center justify-end gap-2">
-        <button
-          id="theme-toggle-btn"
-          type="button"
-          aria-label="Toggle theme"
-          title="Toggle theme"
-          class="flex h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[10px] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--foreground)]"
-        ></button>
-        <button
-          id="open-new-vm-btn"
-          type="button"
-          class="cursor-pointer rounded-[10px] bg-[var(--foreground)] px-3.5 py-2 text-[13px] font-medium leading-none text-[var(--canvas)] hover:opacity-90 active:opacity-80"
-        >
-          New VM
-        </button>
+      <!-- Top bar: usage summary on the left, theme toggle + New VM on the right -->
+      <div class="flex items-center justify-between gap-3">
+        <div
+          id="usage-summary"
+          class="min-w-0 flex-1 text-[12px] leading-snug text-[var(--muted)]"
+          aria-label="Account usage"
+        ></div>
+        <div class="flex shrink-0 items-center gap-2">
+          <button
+            id="theme-toggle-btn"
+            type="button"
+            aria-label="Toggle theme"
+            title="Toggle theme"
+            class="flex h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[10px] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--foreground)]"
+          ></button>
+          <button
+            id="open-new-vm-btn"
+            type="button"
+            class="cursor-pointer rounded-[10px] bg-[var(--foreground)] px-3.5 py-2 text-[13px] font-medium leading-none text-[var(--canvas)] hover:opacity-90 active:opacity-80"
+          >
+            New VM
+          </button>
+        </div>
       </div>
 
       <!-- Subtle inline error/config notice only when needed -->

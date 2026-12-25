@@ -44,3 +44,11 @@ export interface SizeOption {
   available: boolean;
   reason?: string;
 }
+
+export interface UsageSummary {
+  vmHoursRemaining: number | null;
+  vmHoursTotal: number | null;
+  usageDollars: number | null;
+  planDollars: number | null;
+  renewsAt: string | null;
+}
