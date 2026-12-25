@@ -39,7 +39,7 @@ function initBackground() {
 
   const uniforms = {
     ...getThemeUniforms(isDarkTheme()),
-    u_shape: DitheringShapes.simplex,
+    u_shape: DitheringShapes.warp,
     u_type: DitheringTypes["4x4"],
     u_pxSize: 2,
     u_fit: ShaderFitOptions.cover,
@@ -53,7 +53,8 @@ function initBackground() {
     u_worldHeight: 0,
   };
 
-  const speed = reducedMotion.matches ? 0 : 0.12;
+  const baseSpeed = 0.45;
+  const speed = reducedMotion.matches ? 0 : baseSpeed;
 
   try {
     const mount = new ShaderMount(
@@ -70,7 +71,7 @@ function initBackground() {
     });
 
     reducedMotion.addEventListener("change", (e) => {
-      mount.setSpeed(e.matches ? 0 : 0.12);
+      mount.setSpeed(e.matches ? 0 : baseSpeed);
     });
   } catch (err) {
     console.warn("Paper shader background failed to initialize:", err);
