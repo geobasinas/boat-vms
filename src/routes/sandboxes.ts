@@ -93,6 +93,11 @@ export async function handleSandboxRoutes(
     return json({ url: refreshed.t3PairUrl });
   }
 
+  if (req.method === "POST" && action === "desktop") {
+    const desktop = await boat.getDesktop(sandboxId);
+    return json(desktop);
+  }
+
   if (req.method === "DELETE" && !action) {
     const meta = store.get(sandboxId);
     let fallbackHostname = meta?.tailscaleHostname;

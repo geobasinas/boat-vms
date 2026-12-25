@@ -26,6 +26,7 @@ const STATIC_FILES: Record<string, { file: string; contentType: string }> = {
   "/newVmModal.js": { file: "newVmModal.js", contentType: "application/javascript; charset=utf-8" },
   "/envDropdown.js": { file: "envDropdown.js", contentType: "application/javascript; charset=utf-8" },
   "/vmCard.js": { file: "vmCard.js", contentType: "application/javascript; charset=utf-8" },
+  "/vmActionSheet.js": { file: "vmActionSheet.js", contentType: "application/javascript; charset=utf-8" },
   "/vmList.js": { file: "vmList.js", contentType: "application/javascript; charset=utf-8" },
   "/app.js": { file: "app.js", contentType: "application/javascript; charset=utf-8" },
 };

@@ -1,4 +1,5 @@
 import { api, isMobileDevice, unwrapPairingUrl } from "./api.js";
+import { createVmActionSheet } from "./vmActionSheet.js";
 import { renderVmCard } from "./vmCard.js";
 
 export function createVmList({ container, showNotice }) {
@@ -69,12 +70,16 @@ export function createVmList({ container, showNotice }) {
     render();
   }
 
-  container.addEventListener("click", async (e) => {
-    if (e.target.closest('a[data-action="open-link"]')) return;
-    const btn = e.target.closest("button[data-action]");
-    if (!btn) return;
-    const { action, id } = btn.dataset;
-    if (!id) return;
+  const actionSheet = createVmActionSheet({
+    onAction: (action, id) => void runAction(action, id),
+  });
+
+  async function runAction(action, id) {
+    if (action === "menu") {
+      const vm = state.sandboxes.find((s) => s.id === id);
+      if (vm) actionSheet.open(vm);
+      return;
+    }
 
     if (action === "delete") {
       setConfirmDelete(id);
@@ -134,6 +139,17 @@ export function createVmList({ container, showNotice }) {
         } else {
           showNotice("T3 pairing URL is not ready yet.");
         }
+      } else if (action === "desktop") {
+        let res = await api(`/api/sandboxes/${encodeURIComponent(id)}/desktop`, { method: "POST" });
+        for (let i = 0; i < 8 && !res.url && res.provisioning; i++) {
+          await new Promise((r) => setTimeout(r, 1500));
+          res = await api(`/api/sandboxes/${encodeURIComponent(id)}/desktop`, { method: "POST" });
+        }
+        if (res.url) {
+          window.open(res.url, "_blank", "noopener");
+        } else {
+          showNotice(res.message || "Desktop is still starting up. Try clicking Desktop again in a moment.");
+        }
       } else if (action === "sleep") {
         await api(`/api/sandboxes/${encodeURIComponent(id)}/sleep`, { method: "POST" });
         await load();
@@ -152,6 +168,14 @@ export function createVmList({ container, showNotice }) {
       state.busyIds.delete(id);
       render();
     }
+  }
+
+  container.addEventListener("click", (e) => {
+    if (e.target.closest('a[data-action="open-link"]')) return;
+    const btn = e.target.closest("button[data-action]");
+    if (!btn) return;
+    const { action, id } = btn.dataset;
+    if (id) void runAction(action, id);
   });
 
   return { load, prepend };

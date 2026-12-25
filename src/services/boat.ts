@@ -94,4 +94,17 @@ export class BoatService {
       xAsciiConfirmDelete: sandboxId,
     });
   }
+
+  async getDesktop(sandboxId: string): Promise<{
+    url: string | null;
+    provisioning: boolean;
+    message: string | null;
+  }> {
+    const res = await this.client().desktop({ sandboxId, desktopRequest: {} });
+    return {
+      url: res.desktopUrl ?? null,
+      provisioning: Boolean(res.provisioning),
+      message: res.message ?? null,
+    };
+  }
 }
